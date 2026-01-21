@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alan Ng - 5-Layer Knowledge Graph</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a3e 50%, #0f2847 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+
+        .container {
+            max-width: 1900px;
+            margin: 0 auto;
+            padding: 12px;
+        }
+
+        h1 {
+            text-align: center;
+            padding: 12px;
+            font-size: 1.4rem;
+            background: linear-gradient(90deg, #ff6b6b, #a855f7, #ffd93d, #00d9ff, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #8892b0;
+            margin-bottom: 12px;
+            font-size: 0.85rem;
+        }
+
+        .layer-explanation {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .layer-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 500;
+        }
+
+        .layer-1 { background: rgba(255, 107, 107, 0.2); border: 1px solid #ff6b6b; }
+        .layer-2 { background: rgba(168, 85, 247, 0.2); border: 1px solid #a855f7; }
+        .layer-3 { background: rgba(255, 217, 61, 0.2); border: 1px solid #ffd93d; }
+        .layer-4 { background: rgba(0, 217, 255, 0.2); border: 1px solid #00d9ff; }
+        .layer-5 { background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; }
+
+        .layer-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .dot-1 { background: #ff6b6b; }
+        .dot-2 { background: #a855f7; }
+        .dot-3 { background: #ffd93d; }
+        .dot-4 { background: #00d9ff; }
+        .dot-5 { background: #10b981; }
+
+        #graph-container {
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .layer-labels {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-around;
+            padding: 12px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .layer-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            opacity: 0.6;
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+
+        .label-req { color: #ff6b6b; background: rgba(255, 107, 107, 0.1); }
+        .label-edu { color: #a855f7; background: rgba(168, 85, 247, 0.1); }
+        .label-proj { color: #ffd93d; background: rgba(255, 217, 61, 0.1); }
+        .label-skill { color: #00d9ff; background: rgba(0, 217, 255, 0.1); }
+        .label-fund { color: #10b981; background: rgba(16, 185, 129, 0.1); }
+
+        svg {
+            display: block;
+        }
+
+        .node {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .node:hover {
+            filter: brightness(1.3) drop-shadow(0 0 10px currentColor);
+        }
+
+        .node-label {
+            font-size: 7px;
+            fill: #fff;
+            pointer-events: none;
+            text-anchor: middle;
+            font-weight: 500;
+        }
+
+        .link {
+            stroke-opacity: 0.4;
+            transition: stroke-opacity 0.3s ease;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(10, 10, 30, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            padding: 12px 16px;
+            font-size: 11px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            max-width: 320px;
+            z-index: 1000;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+
+        .tooltip.visible {
+            opacity: 1;
+        }
+
+        .tooltip-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .tooltip-badge {
+            font-size: 9px;
+            padding: 2px 7px;
+            border-radius: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-req { background: #ff6b6b; color: #000; }
+        .badge-edu { background: #a855f7; color: #fff; }
+        .badge-proj { background: #ffd93d; color: #000; }
+        .badge-skill { background: #00d9ff; color: #000; }
+        .badge-fundamental { background: #10b981; color: #000; }
+
+        .tooltip-title {
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .tooltip-detail {
+            color: #b0b0b0;
+            line-height: 1.4;
+        }
+
+        .tooltip-connections {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            font-size: 10px;
+            color: #8892b0;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            padding: 12px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .stat-number {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .stat-req .stat-number { color: #ff6b6b; }
+        .stat-edu .stat-number { color: #a855f7; }
+        .stat-proj .stat-number { color: #ffd93d; }
+        .stat-skill .stat-number { color: #00d9ff; }
+        .stat-fund .stat-number { color: #10b981; }
+        .stat-conn .stat-number { color: #00ff88; }
+
+        .stat-label {
+            color: #8892b0;
+            font-size: 0.65rem;
+            margin-top: 3px;
+        }
+
+        .instructions {
+            text-align: center;
+            color: #8892b0;
+            font-size: 0.7rem;
+            margin-top: 10px;
+        }
+
+        .filter-controls {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            transition: all 0.3s ease;
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+
+        .filter-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        .filter-btn.active {
+            background: #00d9ff;
+            color: #000;
+        }
+
+        @media (max-width: 1000px) {
+            .stats {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>5-Layer Knowledge Graph: Requirements → Education → Projects → Skills → Fundamentals</h1>
+        <p class="subtitle">Alan Ng's Profile vs UNSW Research Associate (ML for Environmental Technologies)</p>
+
+        <div class="layer-explanation">
+            <div class="layer-item layer-1">
+                <div class="layer-dot dot-1"></div>
+                <span>Requirements</span>
+            </div>
+            <div class="layer-item layer-2">
+                <div class="layer-dot dot-2"></div>
+                <span>Education</span>
+            </div>
+            <div class="layer-item layer-3">
+                <div class="layer-dot dot-3"></div>
+                <span>Projects</span>
+            </div>
+            <div class="layer-item layer-4">
+                <div class="layer-dot dot-4"></div>
+                <span>Skills</span>
+            </div>
+            <div class="layer-item layer-5">
+                <div class="layer-dot dot-5"></div>
+                <span>Fundamentals</span>
+            </div>
+        </div>
+
+        <div class="filter-controls">
+            <button class="filter-btn active" onclick="filterNodes('all')">Show All</button>
+            <button class="filter-btn" onclick="filterNodes('requirement')">Requirements</button>
+            <button class="filter-btn" onclick="filterNodes('education')">Education</button>
+            <button class="filter-btn" onclick="filterNodes('project')">Projects</button>
+            <button class="filter-btn" onclick="filterNodes('skill')">Skills</button>
+            <button class="filter-btn" onclick="filterNodes('fundamental')">Fundamentals</button>
+            <button class="filter-btn" onclick="highlightMatches()">Strong Matches</button>
+        </div>
+
+        <div id="graph-container">
+            <div class="layer-labels">
+                <span class="layer-label label-req">Requirements</span>
+                <span class="layer-label label-edu">Education</span>
+                <span class="layer-label label-proj">Projects</span>
+                <span class="layer-label label-skill">Skills</span>
+                <span class="layer-label label-fund">Fundamentals</span>
+            </div>
+        </div>
+
+        <p class="instructions">💡 Drag nodes to explore • Hover for details • Scroll to zoom • Use filters above</p>
+
+        <div class="stats">
+            <div class="stat-card stat-req">
+                <div class="stat-number" id="req-count">0</div>
+                <div class="stat-label">Requirements</div>
+            </div>
+            <div class="stat-card stat-edu">
+                <div class="stat-number" id="edu-count">0</div>
+                <div class="stat-label">Education</div>
+            </div>
+            <div class="stat-card stat-proj">
+                <div class="stat-number" id="proj-count">0</div>
+                <div class="stat-label">Projects</div>
+            </div>
+            <div class="stat-card stat-skill">
+                <div class="stat-number" id="skill-count">0</div>
+                <div class="stat-label">Skills</div>
+            </div>
+            <div class="stat-card stat-fund">
+                <div class="stat-number" id="fund-count">0</div>
+                <div class="stat-label">Fundamentals</div>
+            </div>
+            <div class="stat-card stat-conn">
+                <div class="stat-number" id="connection-count">0</div>
+                <div class="stat-label">Connections</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // ==================== DATA STRUCTURE ====================
+        const rawData = {
+            nodes: [
+                // ========== LAYER 1: JOB REQUIREMENTS ==========
+                { id: "req_phd", label: "PhD Required", type: "requirement", layer: 1,
+                  detail: "PhD in a relevant discipline or equivalent experience" },
+                { id: "req_python", label: "Python/JS/C", type: "requirement", layer: 1,
+                  detail: "Strong coding skills in Python, JavaScript, and C" },
+                { id: "req_ml", label: "ML Algorithms", type: "requirement", layer: 1,
+                  detail: "Experience developing machine learning algorithms" },
+                { id: "req_frontend", label: "Frontend Apps", type: "requirement", layer: 1,
+                  detail: "Front-end web applications (UI design, prototyping, usability testing)" },
+                { id: "req_independent", label: "Independent\nResearch", type: "requirement", layer: 1,
+                  detail: "Conduct independent research with limited supervision" },
+                { id: "req_mandarin", label: "Mandarin\nRequired ⭐", type: "requirement", layer: 1,
+                  detail: "Proficiency in Mandarin, both spoken and written, is REQUIRED for this role" },
+                { id: "req_digital_twin", label: "Digital Twin", type: "requirement", layer: 1,
+                  detail: "Experience in digital twin development and application (desirable)" },
+                { id: "req_water", label: "Water/Enviro\nKnowledge", type: "requirement", layer: 1,
+                  detail: "Knowledge of water treatment technologies and environmental processes (preferred)" },
+                { id: "req_publications", label: "Publications", type: "requirement", layer: 1,
+                  detail: "Disseminate research through publications and conference presentations" },
+                { id: "req_teamwork", label: "Team\nCollaboration", type: "requirement", layer: 1,
+                  detail: "Work collaboratively in multidisciplinary teams" },
+                { id: "req_technical_writing", label: "Technical\nWriting", type: "requirement", layer: 1,
+                  detail: "Research, analysis, and technical report writing skills" },
+                { id: "req_stakeholder", label: "Stakeholder\nComms", type: "requirement", layer: 1,
+                  detail: "Communicate with diverse stakeholders and students" },
+                { id: "req_project_mgmt", label: "Project Mgmt", type: "requirement", layer: 1,
+                  detail: "Project management in large-scale industry projects (desirable)" },
+                { id: "req_ai_mechanistic", label: "AI + Mechanistic\nModels", type: "requirement", layer: 1,
+                  detail: "AI-based solutions integrated with mechanistic models for water treatment optimization" },
+
+                // ========== LAYER 2: EDUCATION ==========
+                { id: "edu_phd", label: "PhD CS/Eng\nUNSW", type: "education", layer: 2,
+                  detail: "Ph.D. in Computer Science and Engineering, UNSW Sydney (2022-2025). Software engineering and AI application research under Fintech AI Innovation Consortium.",
+                  period: "2022-2025" },
+                { id: "edu_postdoc", label: "Postdoc\nFellowship", type: "education", layer: 2,
+                  detail: "CSE Writing Fellowship (Round 3, 2025). Preparing manuscripts on modular analytics architecture and KB-grounded LLM pipeline recommender.",
+                  period: "2025-2026" },
+                { id: "edu_master_ds", label: "Master's\nData Science", type: "education", layer: 2,
+                  detail: "Master of Data Science, University of Sydney. Research: Multi-armed bandit dynamic model selection for time-series forecasting.",
+                  period: "2020-2021" },
+                { id: "edu_msc_hkust", label: "MSc IBT\nHKUST", type: "education", layer: 2,
+                  detail: "MSc Intelligent Building Technology & Management, HKUST. Building systems, energy modeling, environmental engineering.",
+                  period: "2012-2014" },
+                { id: "edu_beng", label: "BEng Mech\nRyerson", type: "education", layer: 2,
+                  detail: "Bachelor of Engineering in Mechanical Engineering, Ryerson University, Toronto, Canada.",
+                  period: "2007-2011" },
+                { id: "edu_cert_rl", label: "Deep RL\nNanodegree", type: "education", layer: 2,
+                  detail: "Udacity Deep Reinforcement Learning Nanodegree.",
+                  period: "Certificate" },
+                { id: "edu_cert_dl", label: "Deep Learning\nSpec", type: "education", layer: 2,
+                  detail: "Coursera Deep Learning Specialization by Andrew Ng.",
+                  period: "Certificate" },
+                { id: "edu_sfc9", label: "SFC Type 9", type: "education", layer: 2,
+                  detail: "Securities and Futures Commission Type 9 License (Asset Management) - HK.",
+                  period: "License" },
+                { id: "edu_sfc10", label: "SFC Type 10", type: "education", layer: 2,
+                  detail: "Securities and Futures Commission Type 10 License (Credit Rating) - HK.",
+                  period: "License" },
+
+                // ========== LAYER 3: PROJECTS / EXPERIENCE ==========
+                { id: "proj_slego", label: "SLEGO\nPlatform", type: "project", layer: 3,
+                  detail: "Collaborative Data Analytics System with LLM Recommender. DAG-based, microservice-oriented architecture with ML models and knowledge bases.",
+                  period: "PhD Work" },
+                { id: "proj_polyu", label: "Robot Vision\nPolyU", type: "project", layer: 3,
+                  detail: "Research Associate at HK PolyU. Led team of 5 for vision-based robot grasping with CNN on UR8 robot arm.",
+                  period: "2021" },
+                { id: "proj_quant_mv", label: "Quant Analyst\nMacroValue", type: "project", layer: 3,
+                  detail: "Developed Python backtesting platform for equity trading strategies. SFC Type 9 License holder.",
+                  period: "2018-2020" },
+                { id: "proj_modtris", label: "Modtris\nFinovate", type: "project", layer: 3,
+                  detail: "Credit rating modeling software. Interactive visualization. Demoed at Finovate Asia 2019 Singapore.",
+                  period: "2018-2019" },
+                { id: "proj_dagong", label: "Credit Rating\nDagong", type: "project", layer: 3,
+                  detail: "Quant Analyst at Dagong Global Credit Rating. C# application for credit rating. SFC Type 10 License.",
+                  period: "2017-2018" },
+                { id: "proj_lanco", label: "Automation\nLanco", type: "project", layer: 3,
+                  detail: "Controls Engineer. Led 17-station, 26-meter airline catering automation. PLC, robot arms, vision systems.",
+                  period: "2016-2017" },
+                { id: "proj_clp", label: "Process Ctrl\nCLP Power", type: "project", layer: 3,
+                  detail: "Shift Engineer at CLP Power (2500MW plant). SCADA systems, millisecond-level fault detection.",
+                  period: "2015-2016" },
+                { id: "proj_waihing", label: "Project Eng\nWai Hing", type: "project", layer: 3,
+                  detail: "Engineer managing production plans, workflow design. Set up temp production line in LA.",
+                  period: "2014-2015" },
+                { id: "proj_wsp", label: "Sustainability\nWSP", type: "project", layer: 3,
+                  detail: "Graduate Engineer at WSP HK. LEED/BEAM+ assessments, energy models (eQUEST), daylight/solar (Ecotect).",
+                  period: "2012-2013" },
+                { id: "proj_brewai", label: "BrewAI\nAutoML", type: "project", layer: 3,
+                  detail: "IoTaaS 2021 Conference paper. AutoML tool published by Springer.",
+                  period: "2021" },
+                { id: "proj_master_ml", label: "Master's ML\nResearch", type: "project", layer: 3,
+                  detail: "MAB dynamic model selection with LSTM, CNN, ResNet for financial prediction.",
+                  period: "2020-2021" },
+                { id: "proj_teaching", label: "Course Tutor\nUNSW", type: "project", layer: 3,
+                  detail: "Course admin/tutor for Software Engineering Project Course. Part-time AI research for business school.",
+                  period: "2021-2025" },
+                { id: "proj_papers", label: "Research\nPapers", type: "project", layer: 3,
+                  detail: "FinanceCom 2024, FinanceCom 2022 (Springer), arXiv SLEGO paper. 4+ publications.",
+                  period: "2021-2024" },
+
+                // ========== LAYER 4: SKILLS / KNOWLEDGE ==========
+                // Programming
+                { id: "skill_python", label: "Python", type: "skill", layer: 4,
+                  detail: "Primary language for ML, pipelines, backtesting, research tools." },
+                { id: "skill_csharp", label: "C# / C", type: "skill", layer: 4,
+                  detail: "Windows applications, credit rating systems." },
+                { id: "skill_js", label: "JavaScript", type: "skill", layer: 4,
+                  detail: "Frontend development, web applications." },
+                { id: "skill_r", label: "R", type: "skill", layer: 4,
+                  detail: "Statistical analysis and data science." },
+                { id: "skill_vba", label: "VBA/MATLAB", type: "skill", layer: 4,
+                  detail: "Financial modeling, data analysis." },
+                { id: "skill_ladder", label: "Ladder Logic", type: "skill", layer: 4,
+                  detail: "PLC programming for industrial automation." },
+
+                // ML & AI
+                { id: "skill_pytorch", label: "PyTorch", type: "skill", layer: 4,
+                  detail: "Deep learning framework for model development." },
+                { id: "skill_tensorflow", label: "TensorFlow", type: "skill", layer: 4,
+                  detail: "CNN models for computer vision." },
+                { id: "skill_lstm", label: "LSTM/RNN", type: "skill", layer: 4,
+                  detail: "Time-series forecasting, sequence modeling." },
+                { id: "skill_cnn", label: "CNN/ResNet", type: "skill", layer: 4,
+                  detail: "Image classification, feature extraction." },
+                { id: "skill_rl", label: "Reinfortic\nLearning", type: "skill", layer: 4,
+                  detail: "Deep RL, MAB strategies, StableBaseline3." },
+                { id: "skill_automl", label: "AutoML", type: "skill", layer: 4,
+                  detail: "Pycaret, automated model selection." },
+                { id: "skill_llm", label: "LLM/GenAI", type: "skill", layer: 4,
+                  detail: "LLM recommenders, KB integration, Claude Code, Cursor." },
+                { id: "skill_sklearn", label: "scikit-learn", type: "skill", layer: 4,
+                  detail: "Classical ML algorithms, preprocessing." },
+
+                // Data & Cloud
+                { id: "skill_pipelines", label: "Data Pipelines", type: "skill", layer: 4,
+                  detail: "ETL, feature engineering, model evaluation." },
+                { id: "skill_aws", label: "AWS Cloud", type: "skill", layer: 4,
+                  detail: "S3, Lambda, ECS, RDS, Sagemaker." },
+                { id: "skill_dag", label: "DAG/Microsvcs", type: "skill", layer: 4,
+                  detail: "Modular architecture, workflow orchestration." },
+
+                // Industrial
+                { id: "skill_scada", label: "SCADA/DCS", type: "skill", layer: 4,
+                  detail: "GE-Mark Vie, ABB-DCS, OSIsoft-PI." },
+                { id: "skill_plc", label: "PLC/HMI", type: "skill", layer: 4,
+                  detail: "Allen-Bradley Studio5000, safety systems." },
+                { id: "skill_robotics", label: "Robotics", type: "skill", layer: 4,
+                  detail: "UR robots, Epson RC+, Staubli SRS." },
+                { id: "skill_vision", label: "Computer\nVision", type: "skill", layer: 4,
+                  detail: "Cognex Vision, OpenCV, robot grasping." },
+
+                // Building/Environment
+                { id: "skill_energy_model", label: "Energy\nModeling", type: "skill", layer: 4,
+                  detail: "eQUEST, Ecotect, CFD, HVAC loads." },
+                { id: "skill_process_ctrl", label: "Process\nControl", type: "skill", layer: 4,
+                  detail: "Combustion, hydraulics, sensors, fault detection." },
+                { id: "skill_sustainability", label: "LEED/BEAM+", type: "skill", layer: 4,
+                  detail: "Green building assessments, LCA." },
+
+                // Soft Skills
+                { id: "skill_mandarin", label: "Mandarin ⭐", type: "skill", layer: 4,
+                  detail: "Fluent Mandarin, Cantonese, Hokkien." },
+                { id: "skill_english", label: "English", type: "skill", layer: 4,
+                  detail: "Excellent written and spoken." },
+                { id: "skill_team_lead", label: "Team Lead", type: "skill", layer: 4,
+                  detail: "Led teams of 5+, cross-functional." },
+                { id: "skill_tech_writing", label: "Tech Writing", type: "skill", layer: 4,
+                  detail: "4+ papers, documentation, Postdoc Fellowship." },
+                { id: "skill_research", label: "Independent\nResearch", type: "skill", layer: 4,
+                  detail: "PhD-trained, hypothesis testing, publication." },
+                { id: "skill_frontend", label: "UI/Frontend", type: "skill", layer: 4,
+                  detail: "Web interfaces, prototyping, usability." },
+                { id: "skill_backtesting", label: "Backtesting", type: "skill", layer: 4,
+                  detail: "Trading strategy backtesting, performance metrics, walk-forward analysis, risk-adjusted returns." },
+
+                // ========== LAYER 5: FUNDAMENTAL KNOWLEDGE ==========
+                // Computer Science Fundamentals
+                { id: "fund_oop", label: "Object-Oriented\nProgramming", type: "fundamental", layer: 5,
+                  detail: "Encapsulation, inheritance, polymorphism, abstraction. Applied in Python, C#, Java development." },
+                { id: "fund_algorithms", label: "Algorithms &\nData Structures", type: "fundamental", layer: 5,
+                  detail: "Sorting, searching, graphs, trees, dynamic programming. Foundation for ML and software engineering." },
+                { id: "fund_software_eng", label: "Software\nEngineering", type: "fundamental", layer: 5,
+                  detail: "Design patterns, SOLID principles, testing, version control, CI/CD, agile methodologies." },
+                { id: "fund_databases", label: "Database\nSystems", type: "fundamental", layer: 5,
+                  detail: "SQL, NoSQL, relational design, indexing, query optimization, data modeling." },
+                { id: "fund_distributed", label: "Distributed\nSystems", type: "fundamental", layer: 5,
+                  detail: "Microservices, APIs, message queues, cloud architecture, scalability patterns." },
+
+                // Mathematics & Statistics
+                { id: "fund_linear_algebra", label: "Linear\nAlgebra", type: "fundamental", layer: 5,
+                  detail: "Matrices, vectors, eigenvalues, transformations. Essential for ML, neural networks, computer vision." },
+                { id: "fund_calculus", label: "Calculus &\nOptimization", type: "fundamental", layer: 5,
+                  detail: "Derivatives, gradients, backpropagation, gradient descent, convex optimization." },
+                { id: "fund_probability", label: "Probability &\nStatistics", type: "fundamental", layer: 5,
+                  detail: "Distributions, hypothesis testing, Bayesian inference, regression, statistical learning." },
+                { id: "fund_time_series", label: "Time Series\nAnalysis", type: "fundamental", layer: 5,
+                  detail: "ARIMA, stationarity, autocorrelation, forecasting methods, financial time series." },
+
+                // Engineering Fundamentals
+                { id: "fund_thermodynamics", label: "Thermo-\ndynamics", type: "fundamental", layer: 5,
+                  detail: "Heat transfer, energy systems, combustion, power cycles. Applied in power plant and HVAC systems." },
+                { id: "fund_fluid_dynamics", label: "Fluid\nDynamics", type: "fundamental", layer: 5,
+                  detail: "Navier-Stokes, CFD, hydraulics, pipe flow, pump systems. Applied in process control and building systems." },
+                { id: "fund_control_theory", label: "Control\nTheory", type: "fundamental", layer: 5,
+                  detail: "PID control, feedback systems, stability analysis, state-space. Applied in SCADA, PLC, automation." },
+                { id: "fund_signals", label: "Signal\nProcessing", type: "fundamental", layer: 5,
+                  detail: "Fourier transforms, filtering, sampling, sensor data processing, fault detection." },
+                { id: "fund_electronics", label: "Electrical\nSystems", type: "fundamental", layer: 5,
+                  detail: "Circuit analysis, sensors, actuators, power systems, electrical safety." },
+
+                // ML/AI Fundamentals
+                { id: "fund_ml_theory", label: "ML Theory", type: "fundamental", layer: 5,
+                  detail: "Bias-variance tradeoff, regularization, cross-validation, model selection, feature engineering." },
+                { id: "fund_neural_nets", label: "Neural\nNetworks", type: "fundamental", layer: 5,
+                  detail: "Perceptrons, activation functions, backpropagation, architectures (CNN, RNN, Transformer)." },
+                { id: "fund_optimization", label: "Numerical\nOptimization", type: "fundamental", layer: 5,
+                  detail: "Gradient descent, Adam, learning rates, batch normalization, hyperparameter tuning." },
+
+                // Domain Fundamentals
+                { id: "fund_building_physics", label: "Building\nPhysics", type: "fundamental", layer: 5,
+                  detail: "Heat transfer in buildings, thermal comfort, daylight, acoustics, moisture control." },
+                { id: "fund_environmental", label: "Environmental\nScience", type: "fundamental", layer: 5,
+                  detail: "Sustainability principles, LCA, carbon footprint, water/air quality, green building standards." },
+                { id: "fund_finance", label: "Quantitative\nFinance", type: "fundamental", layer: 5,
+                  detail: "Asset pricing, risk management, portfolio theory, derivatives, backtesting methodology." }
+            ],
+
+            links: [
+                // ==================== REQUIREMENT → EDUCATION LINKS ====================
+                { source: "req_phd", target: "edu_phd", strength: 1, reason: "PhD in CS/Eng directly satisfies doctoral requirement" },
+                { source: "req_phd", target: "edu_postdoc", strength: 0.9, reason: "Postdoc fellowship demonstrates post-doctoral research capability" },
+                { source: "req_ml", target: "edu_phd", strength: 1, reason: "PhD research focused on AI/ML applications and LLM systems" },
+                { source: "req_ml", target: "edu_master_ds", strength: 1, reason: "Master's in Data Science with ML research thesis" },
+                { source: "req_ml", target: "edu_cert_rl", strength: 0.9, reason: "Deep RL Nanodegree covers advanced ML algorithms" },
+                { source: "req_ml", target: "edu_cert_dl", strength: 0.9, reason: "Deep Learning Specialization covers neural network algorithms" },
+                { source: "req_python", target: "edu_phd", strength: 1, reason: "PhD work extensively used Python for research tools" },
+                { source: "req_python", target: "edu_master_ds", strength: 1, reason: "Data Science curriculum heavily Python-based" },
+                { source: "req_independent", target: "edu_phd", strength: 1, reason: "PhD training develops independent research capability" },
+                { source: "req_independent", target: "edu_postdoc", strength: 1, reason: "Postdoc requires autonomous manuscript preparation" },
+                { source: "req_mandarin", target: "edu_msc_hkust", strength: 0.9, reason: "HKUST study in HK reinforced Mandarin fluency" },
+                { source: "req_digital_twin", target: "edu_msc_hkust", strength: 0.8, reason: "IBT degree covered building simulation & digital modeling" },
+                { source: "req_digital_twin", target: "edu_beng", strength: 0.6, reason: "Mechanical engineering provides simulation fundamentals" },
+                { source: "req_water", target: "edu_msc_hkust", strength: 0.6, reason: "IBT covered environmental systems including water/HVAC" },
+                { source: "req_publications", target: "edu_phd", strength: 1, reason: "PhD produced 4+ peer-reviewed publications" },
+                { source: "req_publications", target: "edu_postdoc", strength: 1, reason: "Postdoc fellowship specifically for manuscript preparation" },
+                { source: "req_technical_writing", target: "edu_phd", strength: 1, reason: "PhD dissertation and papers demonstrate technical writing" },
+                { source: "req_technical_writing", target: "edu_postdoc", strength: 1, reason: "CSE Writing Fellowship focuses on academic writing" },
+                { source: "req_ai_mechanistic", target: "edu_msc_hkust", strength: 0.7, reason: "IBT covered physics-based building models" },
+                { source: "req_ai_mechanistic", target: "edu_phd", strength: 0.8, reason: "PhD integrated ML with domain-specific pipelines" },
+
+                // ==================== REQUIREMENT → PROJECT LINKS ====================
+                { source: "req_frontend", target: "proj_slego", strength: 1, reason: "SLEGO has web-based UI for analytics workflows" },
+                { source: "req_frontend", target: "proj_modtris", strength: 1, reason: "Modtris featured interactive visualization interface" },
+                { source: "req_teamwork", target: "proj_polyu", strength: 1, reason: "Led team of 5 researchers at PolyU" },
+                { source: "req_teamwork", target: "proj_lanco", strength: 1, reason: "Coordinated cross-functional automation team" },
+                { source: "req_teamwork", target: "proj_teaching", strength: 0.8, reason: "Course tutoring involves student collaboration" },
+                { source: "req_stakeholder", target: "proj_teaching", strength: 0.9, reason: "Tutoring requires clear communication with students" },
+                { source: "req_stakeholder", target: "proj_lanco", strength: 0.8, reason: "Industrial projects required client communication" },
+                { source: "req_project_mgmt", target: "proj_lanco", strength: 1, reason: "Managed 17-station automation project end-to-end" },
+                { source: "req_project_mgmt", target: "proj_polyu", strength: 0.9, reason: "Led research team and project deliverables" },
+                { source: "req_project_mgmt", target: "proj_waihing", strength: 0.8, reason: "Managed production plans and workflow design" },
+                { source: "req_mandarin", target: "proj_polyu", strength: 0.9, reason: "Hong Kong project used Cantonese/Mandarin" },
+                { source: "req_mandarin", target: "proj_dagong", strength: 0.9, reason: "Chinese credit rating agency, Mandarin required" },
+                { source: "req_mandarin", target: "proj_lanco", strength: 0.8, reason: "HK-based automation work used Cantonese" },
+                { source: "req_mandarin", target: "proj_clp", strength: 0.8, reason: "HK power station, bilingual environment" },
+                { source: "req_digital_twin", target: "proj_clp", strength: 0.8, reason: "SCADA/DCS systems are real-time digital twins of plant" },
+                { source: "req_digital_twin", target: "proj_wsp", strength: 0.7, reason: "Energy models simulate building performance" },
+                { source: "req_water", target: "proj_wsp", strength: 0.5, reason: "Sustainability work touched water efficiency" },
+                { source: "req_ai_mechanistic", target: "proj_slego", strength: 0.8, reason: "SLEGO integrates ML with domain-specific modules" },
+                { source: "req_ai_mechanistic", target: "proj_clp", strength: 0.6, reason: "Process control combines physics models with data" },
+
+                // ==================== EDUCATION → PROJECT LINKS ====================
+                { source: "edu_phd", target: "proj_slego", strength: 1, reason: "SLEGO platform is core PhD research output" },
+                { source: "edu_phd", target: "proj_brewai", strength: 1, reason: "BrewAI AutoML paper published during PhD" },
+                { source: "edu_phd", target: "proj_teaching", strength: 1, reason: "PhD position included tutoring duties" },
+                { source: "edu_phd", target: "proj_papers", strength: 1, reason: "PhD produced FinanceCom and arXiv publications" },
+                { source: "edu_postdoc", target: "proj_papers", strength: 1, reason: "Postdoc focused on manuscript preparation" },
+                { source: "edu_master_ds", target: "proj_master_ml", strength: 1, reason: "MAB model selection was Master's research" },
+                { source: "edu_master_ds", target: "proj_polyu", strength: 0.7, reason: "DS skills applied to robot vision project" },
+                { source: "edu_msc_hkust", target: "proj_wsp", strength: 1, reason: "IBT knowledge directly applied at WSP" },
+                { source: "edu_msc_hkust", target: "proj_clp", strength: 0.8, reason: "Building systems knowledge relevant to power plant" },
+                { source: "edu_beng", target: "proj_lanco", strength: 1, reason: "Mechanical engineering applied to automation" },
+                { source: "edu_beng", target: "proj_clp", strength: 0.8, reason: "Mechanical fundamentals for power plant operations" },
+                { source: "edu_cert_rl", target: "proj_master_ml", strength: 0.9, reason: "RL Nanodegree supported MAB research" },
+                { source: "edu_cert_dl", target: "proj_polyu", strength: 0.9, reason: "DL knowledge used for CNN robot vision" },
+                { source: "edu_cert_dl", target: "proj_master_ml", strength: 0.9, reason: "DL cert supported LSTM/CNN research" },
+                { source: "edu_sfc9", target: "proj_quant_mv", strength: 1, reason: "Type 9 license required for asset management role" },
+                { source: "edu_sfc10", target: "proj_dagong", strength: 1, reason: "Type 10 license required for credit rating work" },
+
+                // ==================== PROJECT → SKILL LINKS ====================
+                { source: "proj_slego", target: "skill_python", strength: 1, reason: "SLEGO backend entirely built in Python" },
+                { source: "proj_slego", target: "skill_llm", strength: 1, reason: "SLEGO features LLM-based pipeline recommender" },
+                { source: "proj_slego", target: "skill_dag", strength: 1, reason: "SLEGO uses DAG-based microservice architecture" },
+                { source: "proj_slego", target: "skill_frontend", strength: 0.9, reason: "SLEGO includes web-based user interface" },
+                { source: "proj_slego", target: "skill_pipelines", strength: 0.9, reason: "SLEGO orchestrates data analytics pipelines" },
+                { source: "proj_slego", target: "skill_aws", strength: 0.7, reason: "SLEGO deployed on AWS infrastructure" },
+                { source: "proj_polyu", target: "skill_tensorflow", strength: 1, reason: "Robot vision CNN implemented in TensorFlow" },
+                { source: "proj_polyu", target: "skill_cnn", strength: 1, reason: "CNN model for object recognition in grasping" },
+                { source: "proj_polyu", target: "skill_python", strength: 1, reason: "Python used for ML model development" },
+                { source: "proj_polyu", target: "skill_robotics", strength: 1, reason: "UR8 robot arm integration and control" },
+                { source: "proj_polyu", target: "skill_vision", strength: 1, reason: "Computer vision for robot grasping system" },
+                { source: "proj_polyu", target: "skill_team_lead", strength: 1, reason: "Led team of 5 researchers" },
+                { source: "proj_polyu", target: "skill_mandarin", strength: 0.8, reason: "HK-based project, Cantonese/Mandarin used" },
+                { source: "proj_quant_mv", target: "skill_python", strength: 1, reason: "Backtesting platform built in Python" },
+                { source: "proj_quant_mv", target: "skill_pipelines", strength: 0.9, reason: "Data pipelines for market data processing" },
+                { source: "proj_quant_mv", target: "skill_backtesting", strength: 1, reason: "Developed equity trading backtesting platform" },
+                { source: "proj_modtris", target: "skill_frontend", strength: 1, reason: "Interactive credit rating visualization UI" },
+                { source: "proj_modtris", target: "skill_js", strength: 0.8, reason: "Web-based interface with JavaScript" },
+                { source: "proj_dagong", target: "skill_csharp", strength: 1, reason: "Credit rating application built in C#" },
+                { source: "proj_dagong", target: "skill_mandarin", strength: 0.8, reason: "Chinese company, Mandarin working language" },
+                { source: "proj_lanco", target: "skill_plc", strength: 1, reason: "Allen-Bradley PLC programming for automation" },
+                { source: "proj_lanco", target: "skill_robotics", strength: 1, reason: "Integrated multiple robot arms in production line" },
+                { source: "proj_lanco", target: "skill_vision", strength: 0.9, reason: "Vision systems for quality inspection" },
+                { source: "proj_lanco", target: "skill_team_lead", strength: 1, reason: "Led automation engineering team" },
+                { source: "proj_lanco", target: "skill_ladder", strength: 1, reason: "Ladder logic for PLC control sequences" },
+                { source: "proj_lanco", target: "skill_mandarin", strength: 0.7, reason: "HK-based company, Cantonese used" },
+                { source: "proj_clp", target: "skill_scada", strength: 1, reason: "GE-Mark Vie and ABB-DCS operation at 2500MW plant" },
+                { source: "proj_clp", target: "skill_process_ctrl", strength: 1, reason: "Power plant process control and fault detection" },
+                { source: "proj_clp", target: "skill_pipelines", strength: 0.7, reason: "OSIsoft-PI data historian and analysis" },
+                { source: "proj_wsp", target: "skill_energy_model", strength: 1, reason: "eQUEST and Ecotect energy simulations" },
+                { source: "proj_wsp", target: "skill_sustainability", strength: 1, reason: "LEED and BEAM+ green building assessments" },
+                { source: "proj_brewai", target: "skill_automl", strength: 1, reason: "BrewAI is an AutoML tool using Pycaret" },
+                { source: "proj_brewai", target: "skill_python", strength: 1, reason: "BrewAI implemented in Python" },
+                { source: "proj_master_ml", target: "skill_lstm", strength: 1, reason: "LSTM used for time-series forecasting" },
+                { source: "proj_master_ml", target: "skill_cnn", strength: 1, reason: "CNN/ResNet for feature extraction" },
+                { source: "proj_master_ml", target: "skill_rl", strength: 1, reason: "MAB strategies for dynamic model selection" },
+                { source: "proj_master_ml", target: "skill_pytorch", strength: 0.9, reason: "PyTorch used for model implementation" },
+                { source: "proj_master_ml", target: "skill_python", strength: 1, reason: "All ML research done in Python" },
+                { source: "proj_teaching", target: "skill_english", strength: 1, reason: "Course tutoring in English at UNSW" },
+                { source: "proj_teaching", target: "skill_team_lead", strength: 0.7, reason: "Course admin involves coordination" },
+                { source: "proj_papers", target: "skill_tech_writing", strength: 1, reason: "4+ peer-reviewed publications written" },
+                { source: "proj_papers", target: "skill_research", strength: 1, reason: "Research papers require hypothesis testing" },
+
+                // ==================== EDUCATION → SKILL LINKS ====================
+                { source: "edu_phd", target: "skill_research", strength: 1, reason: "PhD develops independent research skills" },
+                { source: "edu_phd", target: "skill_tech_writing", strength: 1, reason: "PhD requires dissertation and papers" },
+                { source: "edu_phd", target: "skill_python", strength: 1, reason: "PhD research tools built in Python" },
+                { source: "edu_phd", target: "skill_llm", strength: 0.9, reason: "PhD research on LLM recommender systems" },
+                { source: "edu_postdoc", target: "skill_tech_writing", strength: 1, reason: "Writing fellowship for manuscript prep" },
+                { source: "edu_postdoc", target: "skill_research", strength: 1, reason: "Postdoc continues research activities" },
+                { source: "edu_master_ds", target: "skill_python", strength: 1, reason: "Data Science curriculum Python-focused" },
+                { source: "edu_master_ds", target: "skill_sklearn", strength: 0.9, reason: "DS coursework covers scikit-learn" },
+                { source: "edu_msc_hkust", target: "skill_energy_model", strength: 1, reason: "IBT covers energy modeling and simulation" },
+                { source: "edu_msc_hkust", target: "skill_mandarin", strength: 0.9, reason: "HK study environment reinforced Mandarin" },
+                { source: "edu_beng", target: "skill_process_ctrl", strength: 0.8, reason: "MechEng covers control systems fundamentals" },
+                { source: "edu_cert_rl", target: "skill_rl", strength: 1, reason: "Nanodegree specifically covers deep RL" },
+                { source: "edu_cert_rl", target: "skill_pytorch", strength: 0.8, reason: "RL course uses PyTorch for implementation" },
+                { source: "edu_cert_dl", target: "skill_cnn", strength: 1, reason: "DL specialization covers CNN architectures" },
+                { source: "edu_cert_dl", target: "skill_lstm", strength: 1, reason: "DL specialization covers sequence models" },
+                { source: "edu_cert_dl", target: "skill_tensorflow", strength: 0.9, reason: "Course uses TensorFlow framework" },
+                { source: "edu_sfc9", target: "skill_backtesting", strength: 1, reason: "Asset management license requires strategy testing knowledge" },
+
+                // ==================== SKILL → FUNDAMENTAL LINKS ====================
+                // Programming Skills → CS Fundamentals
+                { source: "skill_python", target: "fund_oop", strength: 1, reason: "Python classes, inheritance, polymorphism" },
+                { source: "skill_python", target: "fund_algorithms", strength: 0.9, reason: "Implementing efficient data structures" },
+                { source: "skill_csharp", target: "fund_oop", strength: 1, reason: "C# is strongly OOP language" },
+                { source: "skill_csharp", target: "fund_software_eng", strength: 0.8, reason: "Enterprise development patterns" },
+                { source: "skill_js", target: "fund_oop", strength: 0.8, reason: "JavaScript prototypal and class-based OOP" },
+                { source: "skill_dag", target: "fund_distributed", strength: 1, reason: "DAG orchestration is distributed systems" },
+                { source: "skill_dag", target: "fund_software_eng", strength: 0.9, reason: "Microservice architecture design" },
+                { source: "skill_aws", target: "fund_distributed", strength: 1, reason: "Cloud services are distributed by nature" },
+                { source: "skill_aws", target: "fund_databases", strength: 0.8, reason: "RDS, DynamoDB database services" },
+                { source: "skill_pipelines", target: "fund_databases", strength: 0.9, reason: "ETL involves database operations" },
+                { source: "skill_pipelines", target: "fund_software_eng", strength: 0.8, reason: "Pipeline design patterns" },
+
+                // ML Skills → ML/Math Fundamentals
+                { source: "skill_pytorch", target: "fund_neural_nets", strength: 1, reason: "PyTorch is a neural network framework" },
+                { source: "skill_pytorch", target: "fund_linear_algebra", strength: 0.9, reason: "Tensor operations are linear algebra" },
+                { source: "skill_pytorch", target: "fund_optimization", strength: 0.9, reason: "Gradient descent, optimizers" },
+                { source: "skill_tensorflow", target: "fund_neural_nets", strength: 1, reason: "TensorFlow builds neural networks" },
+                { source: "skill_tensorflow", target: "fund_linear_algebra", strength: 0.9, reason: "Tensor computations" },
+                { source: "skill_cnn", target: "fund_neural_nets", strength: 1, reason: "CNN is a neural network architecture" },
+                { source: "skill_cnn", target: "fund_linear_algebra", strength: 0.8, reason: "Convolutions are matrix operations" },
+                { source: "skill_lstm", target: "fund_neural_nets", strength: 1, reason: "LSTM is a recurrent neural network" },
+                { source: "skill_lstm", target: "fund_time_series", strength: 1, reason: "LSTM designed for sequential data" },
+                { source: "skill_rl", target: "fund_ml_theory", strength: 1, reason: "RL is core ML paradigm" },
+                { source: "skill_rl", target: "fund_probability", strength: 0.9, reason: "RL uses MDPs, stochastic policies" },
+                { source: "skill_rl", target: "fund_optimization", strength: 0.8, reason: "Policy gradient optimization" },
+                { source: "skill_sklearn", target: "fund_ml_theory", strength: 1, reason: "sklearn implements ML algorithms" },
+                { source: "skill_sklearn", target: "fund_probability", strength: 0.9, reason: "Statistical learning methods" },
+                { source: "skill_automl", target: "fund_ml_theory", strength: 0.9, reason: "AutoML automates model selection" },
+                { source: "skill_llm", target: "fund_neural_nets", strength: 0.9, reason: "LLMs are transformer neural networks" },
+                { source: "skill_llm", target: "fund_algorithms", strength: 0.7, reason: "Tokenization, attention mechanisms" },
+
+                // Engineering Skills → Engineering Fundamentals
+                { source: "skill_scada", target: "fund_control_theory", strength: 1, reason: "SCADA implements feedback control loops" },
+                { source: "skill_scada", target: "fund_signals", strength: 0.9, reason: "Sensor signal processing" },
+                { source: "skill_plc", target: "fund_control_theory", strength: 1, reason: "PLC executes control logic" },
+                { source: "skill_plc", target: "fund_electronics", strength: 0.9, reason: "I/O interfacing, electrical signals" },
+                { source: "skill_process_ctrl", target: "fund_control_theory", strength: 1, reason: "PID loops, feedback control" },
+                { source: "skill_process_ctrl", target: "fund_thermodynamics", strength: 1, reason: "Combustion, heat transfer control" },
+                { source: "skill_process_ctrl", target: "fund_fluid_dynamics", strength: 0.9, reason: "Flow control, hydraulics" },
+                { source: "skill_robotics", target: "fund_control_theory", strength: 0.9, reason: "Robot motion control" },
+                { source: "skill_robotics", target: "fund_linear_algebra", strength: 0.8, reason: "Kinematics, transformations" },
+                { source: "skill_vision", target: "fund_linear_algebra", strength: 0.9, reason: "Image as matrix, transformations" },
+                { source: "skill_vision", target: "fund_signals", strength: 0.8, reason: "Image filtering, convolution" },
+
+                // Building/Environment Skills → Domain Fundamentals
+                { source: "skill_energy_model", target: "fund_thermodynamics", strength: 1, reason: "Building heat transfer calculations" },
+                { source: "skill_energy_model", target: "fund_fluid_dynamics", strength: 0.9, reason: "HVAC airflow, CFD" },
+                { source: "skill_energy_model", target: "fund_building_physics", strength: 1, reason: "Thermal comfort, envelope design" },
+                { source: "skill_sustainability", target: "fund_environmental", strength: 1, reason: "LCA, carbon footprint, green standards" },
+                { source: "skill_sustainability", target: "fund_building_physics", strength: 0.8, reason: "Energy efficiency in buildings" },
+
+                // Quantitative Skills → Finance/Math Fundamentals
+                { source: "skill_pipelines", target: "fund_time_series", strength: 0.7, reason: "Financial data is time-series" },
+                { source: "skill_lstm", target: "fund_finance", strength: 0.7, reason: "LSTM used for price prediction" },
+                { source: "skill_sklearn", target: "fund_finance", strength: 0.6, reason: "ML for financial modeling" },
+                { source: "skill_backtesting", target: "fund_finance", strength: 1, reason: "Backtesting validates trading strategies" },
+                { source: "skill_backtesting", target: "fund_time_series", strength: 0.9, reason: "Historical data analysis" },
+                { source: "skill_backtesting", target: "fund_probability", strength: 0.8, reason: "Risk metrics, statistical significance" },
+
+                // Research/Writing → Fundamentals
+                { source: "skill_research", target: "fund_probability", strength: 0.8, reason: "Hypothesis testing, statistical analysis" },
+                { source: "skill_research", target: "fund_ml_theory", strength: 0.7, reason: "ML research methodology" },
+
+                // ==================== EDUCATION → FUNDAMENTAL LINKS ====================
+                { source: "edu_phd", target: "fund_software_eng", strength: 1, reason: "PhD research in software engineering" },
+                { source: "edu_phd", target: "fund_ml_theory", strength: 1, reason: "PhD focused on ML systems" },
+                { source: "edu_phd", target: "fund_algorithms", strength: 0.9, reason: "CS PhD covers algorithm design" },
+                { source: "edu_master_ds", target: "fund_probability", strength: 1, reason: "DS curriculum heavy on statistics" },
+                { source: "edu_master_ds", target: "fund_ml_theory", strength: 1, reason: "DS core is ML theory" },
+                { source: "edu_master_ds", target: "fund_time_series", strength: 0.9, reason: "Financial time-series research" },
+                { source: "edu_msc_hkust", target: "fund_building_physics", strength: 1, reason: "IBT core curriculum" },
+                { source: "edu_msc_hkust", target: "fund_thermodynamics", strength: 0.9, reason: "HVAC and energy systems" },
+                { source: "edu_msc_hkust", target: "fund_environmental", strength: 0.8, reason: "Environmental engineering topics" },
+                { source: "edu_beng", target: "fund_thermodynamics", strength: 1, reason: "MechEng core subject" },
+                { source: "edu_beng", target: "fund_fluid_dynamics", strength: 1, reason: "MechEng core subject" },
+                { source: "edu_beng", target: "fund_control_theory", strength: 0.9, reason: "MechEng controls coursework" },
+                { source: "edu_beng", target: "fund_calculus", strength: 0.9, reason: "Engineering math foundation" },
+                { source: "edu_cert_rl", target: "fund_neural_nets", strength: 1, reason: "Deep RL uses neural networks" },
+                { source: "edu_cert_rl", target: "fund_optimization", strength: 0.9, reason: "Policy optimization methods" },
+                { source: "edu_cert_dl", target: "fund_neural_nets", strength: 1, reason: "DL specialization core topic" },
+                { source: "edu_cert_dl", target: "fund_linear_algebra", strength: 0.9, reason: "Matrix operations in DL" },
+                { source: "edu_sfc9", target: "fund_finance", strength: 1, reason: "License requires finance knowledge" },
+                { source: "edu_sfc10", target: "fund_finance", strength: 1, reason: "Credit rating requires finance expertise" }
+            ]
+        };
+
+        // ==================== FILTER OUT STANDALONE NODES ====================
+        // Get all node IDs that appear in links
+        const connectedNodeIds = new Set();
+        rawData.links.forEach(link => {
+            connectedNodeIds.add(link.source);
+            connectedNodeIds.add(link.target);
+        });
+
+        // Filter nodes to only include those with connections
+        const data = {
+            nodes: rawData.nodes.filter(node => connectedNodeIds.has(node.id)),
+            links: rawData.links
+        };
+
+        // ==================== CALCULATE STATS ====================
+        const requirements = data.nodes.filter(n => n.type === 'requirement');
+        const education = data.nodes.filter(n => n.type === 'education');
+        const projects = data.nodes.filter(n => n.type === 'project');
+        const skills = data.nodes.filter(n => n.type === 'skill');
+        const fundamentals = data.nodes.filter(n => n.type === 'fundamental');
+
+        document.getElementById('req-count').textContent = requirements.length;
+        document.getElementById('edu-count').textContent = education.length;
+        document.getElementById('proj-count').textContent = projects.length;
+        document.getElementById('skill-count').textContent = skills.length;
+        document.getElementById('fund-count').textContent = fundamentals.length;
+        document.getElementById('connection-count').textContent = data.links.length;
+
+        // ==================== SVG SETUP ====================
+        const container = document.getElementById('graph-container');
+        const width = container.clientWidth || 1800;
+        const height = 950;
+
+        const svg = d3.select('#graph-container')
+            .append('svg')
+            .attr('width', width)
+            .attr('height', height);
+
+        const g = svg.append('g');
+
+        svg.call(d3.zoom()
+            .scaleExtent([0.15, 4])
+            .on('zoom', (event) => {
+                g.attr('transform', event.transform);
+            }));
+
+        // ==================== COLOR FUNCTIONS ====================
+        function getNodeColor(d) {
+            switch(d.type) {
+                case 'requirement': return '#ff6b6b';
+                case 'education': return '#a855f7';
+                case 'project': return '#ffd93d';
+                case 'skill': return '#00d9ff';
+                case 'fundamental': return '#10b981';
+                default: return '#888';
+            }
+        }
+
+        function getNodeRadius(d) {
+            switch(d.type) {
+                case 'requirement': return 32;
+                case 'education': return 28;
+                case 'project': return 26;
+                case 'skill': return 22;
+                case 'fundamental': return 20;
+                default: return 20;
+            }
+        }
+
+        // ==================== FORCE SIMULATION ====================
+        const simulation = d3.forceSimulation(data.nodes)
+            .force('link', d3.forceLink(data.links)
+                .id(d => d.id)
+                .distance(d => 60 + (1 - d.strength) * 30))
+            .force('charge', d3.forceManyBody().strength(-180))
+            .force('center', d3.forceCenter(width / 2, height / 2))
+            .force('collision', d3.forceCollide().radius(d => getNodeRadius(d) + 5))
+            .force('x', d3.forceX(d => {
+                switch(d.layer) {
+                    case 1: return width * 0.08;
+                    case 2: return width * 0.27;
+                    case 3: return width * 0.46;
+                    case 4: return width * 0.68;
+                    case 5: return width * 0.9;
+                    default: return width / 2;
+                }
+            }).strength(0.5))
+            .force('y', d3.forceY(height / 2).strength(0.04));
+
+        // ==================== GRADIENTS ====================
+        const defs = svg.append('defs');
+
+        const gradients = [
+            { id: 'grad-req-edu', from: '#ff6b6b', to: '#a855f7' },
+            { id: 'grad-edu-proj', from: '#a855f7', to: '#ffd93d' },
+            { id: 'grad-proj-skill', from: '#ffd93d', to: '#00d9ff' },
+            { id: 'grad-skill-fund', from: '#00d9ff', to: '#10b981' },
+            { id: 'grad-req-proj', from: '#ff6b6b', to: '#ffd93d' },
+            { id: 'grad-edu-skill', from: '#a855f7', to: '#00d9ff' },
+            { id: 'grad-edu-fund', from: '#a855f7', to: '#10b981' }
+        ];
+
+        gradients.forEach(g => {
+            const grad = defs.append('linearGradient')
+                .attr('id', g.id)
+                .attr('gradientUnits', 'userSpaceOnUse');
+            grad.append('stop').attr('offset', '0%').attr('stop-color', g.from);
+            grad.append('stop').attr('offset', '100%').attr('stop-color', g.to);
+        });
+
+        // ==================== DRAW LINKS ====================
+        const link = g.append('g')
+            .selectAll('line')
+            .data(data.links)
+            .enter()
+            .append('line')
+            .attr('class', 'link')
+            .attr('stroke', d => {
+                const sourceNode = data.nodes.find(n => n.id === d.source.id || n.id === d.source);
+                const targetNode = data.nodes.find(n => n.id === d.target.id || n.id === d.target);
+
+                if (sourceNode?.type === 'requirement' && targetNode?.type === 'education') return 'url(#grad-req-edu)';
+                if (sourceNode?.type === 'requirement' && targetNode?.type === 'project') return 'url(#grad-req-proj)';
+                if (sourceNode?.type === 'education' && targetNode?.type === 'project') return 'url(#grad-edu-proj)';
+                if (sourceNode?.type === 'education' && targetNode?.type === 'skill') return 'url(#grad-edu-skill)';
+                if (sourceNode?.type === 'education' && targetNode?.type === 'fundamental') return 'url(#grad-edu-fund)';
+                if (sourceNode?.type === 'project' && targetNode?.type === 'skill') return 'url(#grad-proj-skill)';
+                if (sourceNode?.type === 'skill' && targetNode?.type === 'fundamental') return 'url(#grad-skill-fund)';
+                return '#888';
+            })
+            .attr('stroke-width', d => Math.max(1, d.strength * 3))
+            .attr('stroke-opacity', d => 0.12 + d.strength * 0.4)
+            .style('cursor', 'pointer');
+
+        // ==================== LINK HOVER EVENTS ====================
+        link.on('mouseover', function(event, d) {
+            const sourceNode = data.nodes.find(n => n.id === d.source.id || n.id === d.source);
+            const targetNode = data.nodes.find(n => n.id === d.target.id || n.id === d.target);
+
+            const strengthPercent = Math.round(d.strength * 100);
+
+            tooltip.innerHTML = `
+                <div class="tooltip-header">
+                    <span class="tooltip-badge" style="background:#00ff88;color:#000;">Connection</span>
+                    <span style="color:#888;font-size:9px;">Strength: ${strengthPercent}%</span>
+                </div>
+                <div class="tooltip-title">${sourceNode?.label.replace(/\n/g, ' ')} → ${targetNode?.label.replace(/\n/g, ' ')}</div>
+                <div class="tooltip-detail" style="margin-top:8px;font-style:italic;">"${d.reason}"</div>
+            `;
+            tooltip.classList.add('visible');
+
+            d3.select(this)
+                .attr('stroke-width', 5)
+                .attr('stroke-opacity', 1);
+        })
+        .on('mousemove', function(event) {
+            tooltip.style.left = (event.pageX + 12) + 'px';
+            tooltip.style.top = (event.pageY - 8) + 'px';
+        })
+        .on('mouseout', function(event, d) {
+            tooltip.classList.remove('visible');
+            d3.select(this)
+                .attr('stroke-width', Math.max(1, d.strength * 3))
+                .attr('stroke-opacity', 0.12 + d.strength * 0.4);
+        });
+
+        // ==================== DRAW NODES ====================
+        const node = g.append('g')
+            .selectAll('g')
+            .data(data.nodes)
+            .enter()
+            .append('g')
+            .attr('class', 'node')
+            .call(d3.drag()
+                .on('start', dragstarted)
+                .on('drag', dragged)
+                .on('end', dragended));
+
+        node.append('circle')
+            .attr('r', d => getNodeRadius(d))
+            .attr('fill', d => getNodeColor(d))
+            .attr('stroke', d => d.label.includes('⭐') ? '#fff' : '#fff')
+            .attr('stroke-width', d => d.label.includes('⭐') ? 3 : 1.5)
+            .attr('opacity', 0.9);
+
+        node.append('text')
+            .attr('class', 'node-label')
+            .attr('dy', 2)
+            .each(function(d) {
+                const lines = d.label.split('\n');
+                const text = d3.select(this);
+                lines.forEach((line, i) => {
+                    text.append('tspan')
+                        .attr('x', 0)
+                        .attr('dy', i === 0 ? -(lines.length - 1) * 4 : 8)
+                        .text(line);
+                });
+            });
+
+        // ==================== TOOLTIP ====================
+        const tooltip = document.getElementById('tooltip');
+
+        node.on('mouseover', function(event, d) {
+            const connections = data.links.filter(l =>
+                l.source.id === d.id || l.target.id === d.id ||
+                l.source === d.id || l.target === d.id
+            ).length;
+
+            let badgeClass = 'badge-skill';
+            let typeLabel = 'Skill';
+            if (d.type === 'requirement') { badgeClass = 'badge-req'; typeLabel = 'Requirement'; }
+            if (d.type === 'education') { badgeClass = 'badge-edu'; typeLabel = 'Education'; }
+            if (d.type === 'project') { badgeClass = 'badge-proj'; typeLabel = 'Project'; }
+            if (d.type === 'fundamental') { badgeClass = 'badge-fundamental'; typeLabel = 'Fundamental'; }
+
+            tooltip.innerHTML = `
+                <div class="tooltip-header">
+                    <span class="tooltip-badge ${badgeClass}">${typeLabel}</span>
+                    ${d.period ? `<span style="color:#888;font-size:9px;">${d.period}</span>` : ''}
+                </div>
+                <div class="tooltip-title">${d.label.replace(/\n/g, ' ')}</div>
+                <div class="tooltip-detail">${d.detail}</div>
+                <div class="tooltip-connections">🔗 ${connections} connections</div>
+            `;
+            tooltip.classList.add('visible');
+
+            const connectedIds = new Set();
+            data.links.forEach(l => {
+                if (l.source.id === d.id || l.source === d.id) connectedIds.add(l.target.id || l.target);
+                if (l.target.id === d.id || l.target === d.id) connectedIds.add(l.source.id || l.source);
+            });
+
+            node.select('circle')
+                .attr('opacity', n => (n.id === d.id || connectedIds.has(n.id)) ? 1 : 0.12);
+            link.attr('stroke-opacity', l =>
+                (l.source.id === d.id || l.target.id === d.id) ? 0.9 : 0.03
+            );
+        })
+        .on('mousemove', function(event) {
+            tooltip.style.left = (event.pageX + 12) + 'px';
+            tooltip.style.top = (event.pageY - 8) + 'px';
+        })
+        .on('mouseout', function() {
+            tooltip.classList.remove('visible');
+            node.select('circle').attr('opacity', 0.9);
+            link.attr('stroke-opacity', d => 0.12 + d.strength * 0.4);
+        });
+
+        // ==================== SIMULATION TICK ====================
+        simulation.on('tick', () => {
+            link
+                .attr('x1', d => d.source.x)
+                .attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x)
+                .attr('y2', d => d.target.y);
+
+            node.attr('transform', d => `translate(${d.x},${d.y})`);
+        });
+
+        // ==================== DRAG FUNCTIONS ====================
+        function dragstarted(event) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            event.subject.fx = event.subject.x;
+            event.subject.fy = event.subject.y;
+        }
+
+        function dragged(event) {
+            event.subject.fx = event.x;
+            event.subject.fy = event.y;
+        }
+
+        function dragended(event) {
+            if (!event.active) simulation.alphaTarget(0);
+            event.subject.fx = null;
+            event.subject.fy = null;
+        }
+
+        // ==================== FILTER FUNCTIONS ====================
+        window.filterNodes = function(type) {
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            if (type === 'all') {
+                node.style('display', 'block');
+                link.style('display', 'block');
+            } else {
+                node.style('display', d => d.type === type ? 'block' : 'none');
+                link.style('display', d => {
+                    const sourceType = data.nodes.find(n => n.id === d.source.id)?.type;
+                    const targetType = data.nodes.find(n => n.id === d.target.id)?.type;
+                    return (sourceType === type || targetType === type) ? 'block' : 'none';
+                });
+            }
+        };
+
+        window.highlightMatches = function() {
+            link.attr('stroke-opacity', d => d.strength >= 0.8 ? 1 : 0.03)
+                .attr('stroke-width', d => d.strength >= 0.8 ? 4 : 1);
+
+            setTimeout(() => {
+                link.attr('stroke-opacity', d => 0.12 + d.strength * 0.4)
+                    .attr('stroke-width', d => Math.max(1, d.strength * 3));
+            }, 3000);
+        };
+    </script>
+</body>
+</html>
